@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+# Copyright 2023 Alex Ltd.
+
+FROM ubuntu:22.04
+LABEL maintainer="MYIR"
+
+RUN \
+# use mirror sources
+echo "deb http://mirrors.ustc.edu.cn/ubuntu/ jammy main restricted universe multiverse\n\
+deb http://mirrors.ustc.edu.cn/ubuntu/ jammy-security main restricted universe multiverse\n\
+deb http://mirrors.ustc.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse\n\
+deb http://mirrors.ustc.edu.cn/ubuntu/ jammy-backports main restricted universe multiverse" \
+> /etc/apt/sources.list
+
+RUN apt-get update
+RUN apt-get update --fix-missing
+RUN apt-get install -y sudo openssl apt-utils
+
+WORKDIR /workdir
+
+# Define username and temporary uid and gid
+ENV USER=lizhi USER_ID=1000 USER_GID=1000
+
+# now creating user, change password to 'ubuntu'
+RUN groupadd --gid "${USER_GID}" "${USER}" && \
+    useradd \
+      --uid ${USER_ID} \
+      --gid ${USER_GID} \
+      --create-home \
+      --shell /bin/bash\
+      --password $(openssl passwd -1 ubuntu)\
+      ${USER}
+
+#setup locale
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get install -y locales && dpkg-reconfigure locales --frontend noninteractive && locale-gen "en_US.UTF-8" && update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+ENV LANG en_US.UTF-8
+ENV LANGUAGE en_US:en
+ENV LC_ALL en_US.UTF-8
+
+#rk3568 android14
+RUN apt-get install -y dwarves git ssh make gcc libssl-dev \
+liblz4-tool expect g++ patchelf chrpath gawk texinfo chrpath \
+diffstat binfmt-support qemu-user-static live-build bison flex fakeroot \
+cmake gcc-multilib g++-multilib unzip device-tree-compiler libncurses-dev \
+libgucharmap-2-90-dev bzip2 expat gpgv2 cpp-aarch64-linux-gnu libgmp-dev \
+libmpc-dev bc python-is-python3 python2 libsqlite3-dev scons gettext rsync \
+bsdmainutils file ripgrep libncurses5 zip apt-file autoconf libtool iputils-ping \
+python3-pip
+
+
+RUN curl https://mirrors.tuna.tsinghua.edu.cn/git/git-repo > /bin/repo && chmod a+rx /bin/repo
+
+# Install development utilities
+RUN apt-get install -y \
+     vim tmux
+
+# Update to latest
+RUN apt-get dist-upgrade -y
+
+
+# make /bin/sh symlink to bash instead of dash:
+RUN echo "dash dash/sh boolean false" | debconf-set-selections
+RUN DEBIAN_FRONTEND=noninteractive dpkg-reconfigure dash
+
+
+
+COPY docker-entrypoint.sh /usr/local/bin/
+ENTRYPOINT ["docker-entrypoint.sh"]

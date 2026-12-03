@@ -1,0 +1,68 @@
+#!/bin/sh
+
+AT_PORT="/dev/ttyUSB2"
+APN="AirtelmeterV6"
+SERVER_IPV6="2603:c021:4005:d501:0:9b81:43be:bc48"
+SERVER_HOST="apollo.mydya.in"
+
+send_at() {
+    printf "%s\r\n" "$1" > "$AT_PORT"
+    sleep 1
+}
+
+configure_modem() {
+    # Wait up to 15s for USB serial AT port to enumerate
+    for i in $(seq 1 15); do
+        [ -c "$AT_PORT" ] && break
+        sleep 1
+    done
+    [ -c "$AT_PORT" ] || return 1
+
+    stty -F "$AT_PORT" 115200 raw -echo -echoe -echok >/dev/null 2>&1
+
+    # Ensure SIM is ready and Context 1 is locked to AirtelmeterV6 (IPv6)
+    send_at "AT"
+    send_at "ATE0"
+    send_at "AT+CGAUTH=1,0"
+    send_at "AT+CGDCONT=1,\"IPV6\",\"$APN\""
+    send_at "AT+CGACT=1,1"
+}
+
+configure_network() {
+    # Wait up to 15s for usb0 (cdc_ether) interface
+    for i in $(seq 1 15); do
+        [ -d /sys/class/net/usb0 ] && break
+        sleep 1
+    done
+
+    if [ -d /sys/class/net/usb0 ]; then
+        sysctl -w net.ipv6.conf.usb0.accept_ra=2 >/dev/null 2>&1
+        ip link set dev usb0 mtu 1358 >/dev/null 2>&1
+        ip link set dev usb0 up >/dev/null 2>&1
+    fi
+
+    # Map whitelisted OCI IPv6 directly to domain
+    grep -q "$SERVER_HOST" /etc/hosts 2>/dev/null || \
+        echo "$SERVER_IPV6 $SERVER_HOST" >> /etc/hosts
+
+    # Sync clock from RTC if present; fallback so TLS cert validity checks pass
+    if [ -e /dev/rtc0 ] && command -v hwclock >/dev/null 2>&1; then
+        hwclock -s >/dev/null 2>&1
+    fi
+    [ "$(date +%Y)" -lt 2026 ] 2>/dev/null && date -s "2026-12-01 09:45:00" >/dev/null 2>&1
+}
+
+case "$1" in
+    start)
+        (
+            configure_modem
+            configure_network
+        ) >/var/log/modem-init.log 2>&1 &
+        ;;
+    stop)
+        ;;
+    restart)
+        "$0" stop
+        "$0" start
+        ;;
+esac

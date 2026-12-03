@@ -1,0 +1,15 @@
+# Moirai ARSM rootfs (SPI-NAND). Inherits MYIR's board config, then adds Moirai changes.
+# Edit only this file - never buildroot/configs/myd_yr3506_nand_br_defconfig.
+#include "myd_yr3506_nand_br_defconfig"
+
+# Networking / cloud connectivity (modem, TLS to backend)
+BR2_PACKAGE_CA_CERTIFICATES=y
+BR2_PACKAGE_LIBCURL=y
+BR2_PACKAGE_LIBCURL_CURL=y
+BR2_PACKAGE_LIBCURL_OPENSSL=y
+BR2_PACKAGE_LIBOPENSSL_BIN=y
+BR2_PACKAGE_IPUTILS=y
+BR2_PACKAGE_WGET=y
+
+# Moirai rootfs files (init scripts) + generated version stamp
+BR2_ROOTFS_OVERLAY+="$(BR2_EXTERNAL_MOIRAI_PATH)/board/moirai-arsm/rootfs-overlay $(BR2_EXTERNAL_MOIRAI_PATH)/board/moirai-arsm/version-overlay"

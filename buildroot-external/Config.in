@@ -1,0 +1,4 @@
+# Moirai company packages. Add one line per package:
+#   source "$BR2_EXTERNAL_MOIRAI_PATH/package/<name>/Config.in"
+menu "Moirai ARSM packages"
+endmenu

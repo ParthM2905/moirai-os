@@ -60,6 +60,29 @@ restore_files() {
     rm -f "${SDK_DIR}/META.txt"
 }
 
+# build.sh can exit 0 even when the kernel/DTS failed; refuse to package a stale boot.img
+verify_kernel() {
+    local STAMP="$1"
+    local DTB="kernel/arch/arm/boot/dts/moirai-arsm-nand.dtb"
+    if [ ! "kernel/zboot.img" -nt "$STAMP" ] || [ ! "$DTB" -nt "$STAMP" ]; then
+        echo "ERROR: kernel/zboot.img or ${DTB} was not rebuilt - kernel/DTS build failed."
+        echo "       See output/sessions/*/10-kernel-build.log"
+        exit 1
+    fi
+    echo "Kernel OK: zboot.img and DTB rebuilt."
+}
+
+# Firmware links must point at our files, not MYIR's (only 'build.sh firmware' refreshes them)
+verify_firmware() {
+    local P
+    P="$(readlink -f output/firmware/parameter.txt)"
+    if [ "$P" != "$(readlink -f "$PARAM_FILE")" ]; then
+        echo "ERROR: output/firmware/parameter.txt -> ${P}, expected ${PARAM_FILE}."
+        exit 1
+    fi
+    echo "Firmware OK: parameter.txt is ${PARAM_FILE}."
+}
+
 # build.sh can report success even when Buildroot failed; refuse to package a stale rootfs
 verify_rootfs() {
     local STAMP="$1"
@@ -75,6 +98,10 @@ verify_rootfs() {
         echo "ERROR: rootfs has no /lib/modules/${KREL} - kernel/module mismatch."
         exit 1
     fi
+    if [ "$(ls "${BR_OUT}/target/lib/modules" | wc -l)" -ne 1 ]; then
+        echo "ERROR: rootfs has more than one /lib/modules/* directory."
+        exit 1
+    fi
     echo "Rootfs OK: rebuilt, modules for ${KREL} present."
 }
 
@@ -88,8 +115,13 @@ compile_and_package() {
 
     # Synchronized Kernel + Rootfs + Update Image build (prevents module mismatch panics)
     ./build.sh kernel
+    verify_kernel "$STAMP"
+    # Drop modules of previous versions; 91-modules.sh reinstalls the current ones
+    rm -rf "${BR_OUT}/target/lib/modules"
     ./build.sh rootfs
     verify_rootfs "$STAMP"
+    ./build.sh firmware
+    verify_firmware
     ./build.sh updateimg
     rm -f "$STAMP"
 

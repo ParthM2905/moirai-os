@@ -22,6 +22,7 @@ tar xzf MYD-YR3506-Distribution-L6.1.99-V1.2.0.tar.gz      # stock MYIR SDK -> M
 cd MYD-YR3506
 git clone git@github.com:ParthM2905/moirai-os.git moirai
 ln -s moirai/scripts/moirai-bsp.sh moirai-bsp.sh
+ln -s moirai/scripts/moirai-git.sh moirai-git
 for r in kernel:kernel-6.1 device:device/rockchip; do
   dir=${r#*:}; rm -rf "$dir"
   git clone git@github.com:ParthM2905/moirai-${r%%:*}.git "$dir"
@@ -29,6 +30,24 @@ done
 moirai/docker/run.sh -u 22.04 -w "$PWD"                    # build container, SDK at /workdir
 ./build.sh moirai_arsm_nand_defconfig
 ```
+
+### Day-to-day Git: `./moirai-git`
+
+One tool for all three repos (moirai, kernel-6.1, device/rockchip), run from the SDK root:
+
+```bash
+./moirai-git                 # which repos have changes / commits to push
+./moirai-git diff            # what changed
+./moirai-git commit          # guided Conventional Commit per dirty repo, with safety checks
+./moirai-git push            # push commits + tags (asks first)
+./moirai-git check           # compile DTS, check overlay scripts + Buildroot defconfig
+./moirai-git tag v1.0.7      # after a verified moirai-bsp.sh release, tag all 3 repos
+./moirai-git log             # recent commits across all repos
+```
+
+`commit` blocks binaries, files over 1 MB, images/.ko/.dtb, `version-overlay/`, `local.mk`
+and secrets. It also refuses a DTS that doesn't compile and suggests a type and scope.
+Push from the host (that's where the GitHub SSH key is), not from the container.
 
 Releases (`moirai-bsp.sh build`) write images to `releases/` (not in git; attach them to
 GitHub Releases if they need to be kept).
